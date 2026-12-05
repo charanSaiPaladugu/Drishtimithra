@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # Multimodal Generative AI – Intelligent Image Understanding and Interaction Platform
 
 A full-stack multimodal generative AI web application that enables users to upload images, generate structured visual descriptions, extract objects and visible text (OCR), index semantic embeddings with Hugging Face + ChromaDB, persist conversations in SQLite3, and chat interactively with images using Groq Cloud's vision-language model (`qwen/qwen3.8-27b`).
@@ -148,3 +149,6 @@ git push -u origin main
 3. Set the Vercel Environment Variable:
    - `VITE_API_BASE_URL=https://your-backend-domain.onrender.com`
 4. Redeploy and verify connectivity on the **Settings** page (`Backend & AI Service Status`).
+=======
+# Drishtimithra
+>>>>>>> a7bf34cbe0066d54a7e6f401d21b712427a6c9e7
