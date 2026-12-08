@@ -1,1 +1,0 @@
-"""SQLite database persistence package."""
