@@ -37,9 +37,10 @@ export async function checkHealth() {
   return parseResponse(res);
 }
 
-export async function uploadImage(file, userId) {
+export async function uploadImage(file, userId, targetLanguage = 'English') {
   const formData = new FormData();
   formData.append('file', file);
+  formData.append('target_language', targetLanguage || 'English');
 
   const res = await fetch(`${API_BASE_URL}/api/upload`, {
     method: 'POST',
@@ -49,24 +50,38 @@ export async function uploadImage(file, userId) {
   return parseResponse(res);
 }
 
-export async function analyzeImage(imageId, sessionId, userId) {
+export async function analyzeImage(imageId, sessionId, userId, targetLanguage = 'English') {
   const res = await fetch(`${API_BASE_URL}/api/analyze`, {
     method: 'POST',
     headers: buildHeaders(userId, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({ image_id: imageId, session_id: sessionId }),
+    body: JSON.stringify({
+      image_id: imageId,
+      session_id: sessionId,
+      target_language: targetLanguage,
+    }),
   });
   return parseResponse(res);
 }
 
-export async function askQuestion(sessionId, question, userId, includeRag = true) {
+export async function askQuestion(
+  sessionId,
+  question,
+  userId,
+  includeRag = true,
+  targetLanguage = null
+) {
+  const body = {
+    session_id: sessionId,
+    question,
+    include_rag: includeRag,
+  };
+  if (targetLanguage) {
+    body.target_language = targetLanguage;
+  }
   const res = await fetch(`${API_BASE_URL}/api/ask`, {
     method: 'POST',
     headers: buildHeaders(userId, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify({
-      session_id: sessionId,
-      question,
-      include_rag: includeRag,
-    }),
+    body: JSON.stringify(body),
   });
   return parseResponse(res);
 }

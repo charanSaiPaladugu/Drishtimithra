@@ -10,7 +10,7 @@ from PIL import Image, UnidentifiedImageError
 from database.repository import DatabaseRepository
 from utils.config import Settings
 from utils.logger import logger
-from utils.security import generate_id, sanitize_filename
+from utils.security import generate_id, normalize_target_language, sanitize_filename
 
 FORMAT_TO_MIME = {
     "JPEG": ("jpg", "image/jpeg"),
@@ -30,8 +30,11 @@ class ImageService:
         self.settings = settings
         self.repo = repo
 
-    async def process_upload(self, file: UploadFile, user_id: str) -> Dict[str, Any]:
+    async def process_upload(
+        self, file: UploadFile, user_id: str, target_language: str = "English"
+    ) -> Dict[str, Any]:
         """Validate uploaded image bytes, save safely, and create SQLite session + image records."""
+        resolved_language = normalize_target_language(target_language)
         if not file or not file.filename:
             raise ImageValidationError("No image file was provided.")
 
@@ -55,7 +58,7 @@ class ImageService:
 
         canonical_ext, mime_type = self._verify_image_bytes(raw_bytes)
 
-        session = self.repo.create_session(user_id=user_id)
+        session = self.repo.create_session(user_id=user_id, target_language=resolved_language)
         image_id = generate_id("img")
         stored_filename = f"{image_id}.{canonical_ext}"
         stored_path = (self.settings.resolved_upload_dir / stored_filename).resolve()
@@ -90,6 +93,7 @@ class ImageService:
             "image_url": f"/api/images/{image_record['image_id']}",
             "mime_type": mime_type,
             "file_size": file_size,
+            "target_language": resolved_language,
             "uploaded_at": image_record["uploaded_at"],
         }
 

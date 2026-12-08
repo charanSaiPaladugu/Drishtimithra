@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS Users (
 CREATE TABLE IF NOT EXISTS Sessions (
     session_id TEXT PRIMARY KEY,
     user_id TEXT NOT NULL,
+    target_language TEXT NOT NULL DEFAULT 'English',
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
     FOREIGN KEY (user_id) REFERENCES Users(user_id) ON DELETE CASCADE
@@ -81,9 +82,17 @@ class DatabaseManager:
             conn.close()
 
     def initialize(self) -> None:
-        """Create tables and indexes if they do not exist."""
+        """Create tables and indexes if they do not exist, migrating columns safely."""
         with self.connection() as conn:
             conn.executescript(SCHEMA_SQL)
+            columns = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(Sessions);").fetchall()
+            }
+            if "target_language" not in columns:
+                conn.execute(
+                    "ALTER TABLE Sessions ADD COLUMN target_language TEXT NOT NULL DEFAULT 'English';"
+                )
         logger.debug("SQLite database initialized at %s", self.db_path)
 
     def check_health(self) -> bool:

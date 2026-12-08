@@ -4,6 +4,7 @@ import {
   AlertCircle,
   CheckCircle2,
   FileImage,
+  Languages,
   Sparkles,
   Trash2,
   UploadCloud,
@@ -11,6 +12,7 @@ import {
 import { analyzeImage, uploadImage } from '../services/api';
 import { useWorkspace } from '../hooks/useWorkspace';
 import { LoadingSpinner } from '../components/LoadingSpinner';
+import { SUPPORTED_LANGUAGES } from '../utils/languages';
 
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 const ALLOWED_EXTS = ['jpg', 'jpeg', 'png', 'webp'];
@@ -32,6 +34,7 @@ export default function UploadPage() {
   const [selectedFile, setSelectedFile] = useState(null);
   const [previewUrl, setPreviewUrl] = useState('');
   const [dimensions, setDimensions] = useState(null);
+  const [targetLanguage, setTargetLanguage] = useState('English');
   const [error, setError] = useState('');
   const [stage, setStage] = useState(''); // '', 'uploading', 'analyzing'
 
@@ -94,16 +97,16 @@ export default function UploadPage() {
 
     try {
       setStage('uploading');
-      const uploaded = await uploadImage(selectedFile, userId);
+      const uploaded = await uploadImage(selectedFile, userId, targetLanguage);
       createdSessionId = uploaded.session_id;
 
       setStage('analyzing');
       try {
-        await analyzeImage(uploaded.image_id, uploaded.session_id, userId);
+        await analyzeImage(uploaded.image_id, uploaded.session_id, userId, targetLanguage);
       } catch (analyzeErr) {
         // Still navigate to workspace so the user sees the uploaded image & actionable error
         navigate(`/workspace/${uploaded.session_id}`, {
-          state: { initialError: analyzeErr.message },
+          state: { initialError: analyzeErr.message, targetLanguage },
         });
         return;
       }
@@ -239,14 +242,37 @@ export default function UploadPage() {
               </div>
             </div>
 
-            <div className="flex justify-center">
+            <div className="flex flex-col items-center gap-4">
+              <div className="w-full max-w-xs text-left space-y-1.5">
+                <label
+                  htmlFor="output-language"
+                  className="flex items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  <Languages className="h-3.5 w-3.5 text-indigo-500" />
+                  <span>Select Output Language</span>
+                </label>
+                <select
+                  id="output-language"
+                  value={targetLanguage}
+                  disabled={isProcessing}
+                  onChange={(e) => setTargetLanguage(e.target.value)}
+                  className="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-950 px-3.5 py-2.5 text-sm font-medium text-slate-900 dark:text-white focus:border-indigo-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-60"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang} value={lang}>
+                      {lang}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               {isProcessing ? (
                 <div className="rounded-2xl border border-indigo-200 dark:border-indigo-800 bg-indigo-50/70 dark:bg-indigo-950/40 px-6 py-3.5">
                   <LoadingSpinner
                     label={
                       stage === 'uploading'
                         ? 'Validating & uploading image...'
-                        : 'Analyzing image with Groq Vision & indexing ChromaDB...'
+                        : `Analyzing image in ${targetLanguage} with Groq Vision...`
                     }
                   />
                 </div>

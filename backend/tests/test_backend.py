@@ -75,25 +75,38 @@ class FakeGroqClient:
 
         # Analysis call vs VQA call
         if "Analyze this image thoroughly" in text_part:
+            target_lang = "English"
+            for line in text_part.splitlines():
+                if line.startswith("Target Output Language:"):
+                    target_lang = line.split(":", 1)[1].strip()
+                    break
+            prefix = "" if target_lang == "English" else f"[{target_lang}] "
             payload = {
-                "description": "A red espresso coffee mug resting on a wooden desk beside an open silver laptop.",
-                "scene": "Modern minimalist workspace desk",
-                "objects": ["red coffee mug", "silver laptop", "wooden desk"],
+                "description": f"{prefix}A red espresso coffee mug resting on a wooden desk beside an open silver laptop.",
+                "scene": f"{prefix}Modern minimalist workspace desk",
+                "objects": [f"{prefix}red coffee mug", f"{prefix}silver laptop", f"{prefix}wooden desk"],
                 "extracted_text": "GROQ VISION DEMO",
+                "translated_extracted_text": f"{prefix}GROQ VISION DEMO",
                 "contextual_insights": [
-                    "The scene depicts a productive desk setup.",
-                    "A printed label 'GROQ VISION DEMO' appears on the notebook.",
+                    f"{prefix}The scene depicts a productive desk setup.",
+                    f"{prefix}A printed label 'GROQ VISION DEMO' appears on the notebook.",
                 ],
                 "suggested_questions": [
-                    "What color is the coffee mug?",
-                    "What text is visible in the image?",
+                    f"{prefix}What color is the coffee mug?",
+                    f"{prefix}What text is visible in the image?",
                 ],
             }
             content = json.dumps(payload)
         else:
+            target_lang = "English"
+            for line in text_part.splitlines():
+                if line.startswith("Target Output Language:"):
+                    target_lang = line.split(":", 1)[1].strip()
+                    break
+            prefix = "" if target_lang == "English" else f"[{target_lang}] "
             prior_turns = sum(1 for m in messages if m.get("role") in {"user", "assistant"}) - 1
             content = (
-                f"Based on the image, the coffee mug is red and sits beside the silver laptop "
+                f"{prefix}Based on the image, the coffee mug is red and sits beside the silver laptop "
                 f"(prior_turns={prior_turns})."
             )
 
@@ -355,3 +368,71 @@ def test_9_vector_search_and_session_isolation(test_env):
         top_k=4,
     )
     assert bob_hits == []
+
+
+def test_10_multilingual_image_to_text_and_chat_persistence(test_env):
+    client = test_env["client"]
+    fake_sdk = test_env["fake_sdk"]
+
+    # Upload with Telugu target language
+    up = client.post(
+        "/api/upload",
+        data={"target_language": "Telugu"},
+        files={"file": ("poster.png", make_image_bytes(), "image/png")},
+    )
+    assert up.status_code == 201, up.text
+    uploaded = up.json()
+    assert uploaded["target_language"] == "Telugu"
+    session_id = uploaded["session_id"]
+    image_id = uploaded["image_id"]
+
+    # Analyze in Telugu -> preserves original OCR & provides translated OCR
+    analyze_res = client.post(
+        "/api/analyze",
+        json={"image_id": image_id, "session_id": session_id, "target_language": "Telugu"},
+    )
+    assert analyze_res.status_code == 200, analyze_res.text
+    analysis = analyze_res.json()
+    assert analysis["target_language"] == "Telugu"
+    assert analysis["description"].startswith("[Telugu]")
+    assert analysis["scene"].startswith("[Telugu]")
+    assert analysis["extracted_text"] == "GROQ VISION DEMO"
+    assert analysis["translated_extracted_text"] == "[Telugu] GROQ VISION DEMO"
+
+    # Verify system prompt carries target language instruction
+    system_prompt = fake_sdk.calls[-1]["messages"][0]["content"]
+    assert "Specified Target Output Language: Telugu" in system_prompt
+    assert "Preserve original names, IDs, company names, numbers" in system_prompt
+
+    # Ask question without passing target_language -> uses persisted session target_language ("Telugu")
+    ask_res = client.post(
+        "/api/ask",
+        json={"session_id": session_id, "question": "Who is student 22761A1248?"},
+    )
+    assert ask_res.status_code == 200, ask_res.text
+    ask_data = ask_res.json()
+    assert ask_data["target_language"] == "Telugu"
+    assert ask_data["answer"].startswith("[Telugu]")
+
+    # Switch language in chat to Hindi -> updates session persistence
+    ask_hi = client.post(
+        "/api/ask",
+        json={
+            "session_id": session_id,
+            "question": "Explain the details.",
+            "target_language": "Hindi",
+        },
+    )
+    assert ask_hi.status_code == 200
+    assert ask_hi.json()["target_language"] == "Hindi"
+    assert ask_hi.json()["answer"].startswith("[Hindi]")
+
+    detail = client.get(f"/api/session/{session_id}").json()
+    assert detail["target_language"] == "Hindi"
+
+    # Unsupported language is rejected with 400
+    bad_res = client.post(
+        "/api/analyze",
+        json={"image_id": image_id, "session_id": session_id, "target_language": "Klingon"},
+    )
+    assert bad_res.status_code == 400

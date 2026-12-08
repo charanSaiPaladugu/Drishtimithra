@@ -3,9 +3,46 @@
 import re
 import uuid
 from pathlib import Path
+from typing import Optional
 
 CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
 SAFE_ID_RE = re.compile(r"^[a-zA-Z0-9_-]{3,64}$")
+
+SUPPORTED_LANGUAGES: tuple[str, ...] = (
+    "English",
+    "Telugu",
+    "Hindi",
+    "Tamil",
+    "Kannada",
+    "Malayalam",
+    "Bengali",
+    "Marathi",
+    "Gujarati",
+    "Punjabi",
+    "Spanish",
+    "French",
+    "German",
+    "Japanese",
+    "Chinese",
+    "Arabic",
+    "Korean",
+    "Portuguese",
+    "Russian",
+)
+_LANGUAGE_LOOKUP = {lang.lower(): lang for lang in SUPPORTED_LANGUAGES}
+
+
+def normalize_target_language(language: Optional[str]) -> str:
+    """Validate and normalize target output language (defaults to English)."""
+    cleaned = CONTROL_CHAR_RE.sub("", language or "").strip()
+    if not cleaned:
+        return "English"
+    canonical = _LANGUAGE_LOOKUP.get(cleaned.lower())
+    if not canonical:
+        raise ValueError(
+            f"Unsupported target language '{cleaned}'. Supported languages: {', '.join(SUPPORTED_LANGUAGES)}."
+        )
+    return canonical
 
 
 def sanitize_text_input(text: str, max_length: int = 4000) -> str:

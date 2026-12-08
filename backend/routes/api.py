@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, Header, HTTPException, Query, Request, UploadFile, status
 from fastapi.responses import FileResponse
 
 from ai.groq_client import GroqConfigurationError, GroqServiceError
@@ -93,13 +93,18 @@ async def health_check(request: Request) -> HealthResponse:
 async def upload_image(
     request: Request,
     file: UploadFile = File(...),
+    target_language: str = Form(default="English"),
     user_id: str = Depends(get_current_user_id),
 ) -> UploadResponse:
     """Upload and validate an image, returning session and image identifiers."""
     container = get_container(request)
     try:
-        result = await container.image_service.process_upload(file=file, user_id=user_id)
+        result = await container.image_service.process_upload(
+            file=file, user_id=user_id, target_language=target_language
+        )
         return UploadResponse(**result)
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
     except ImageValidationError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
 
@@ -110,7 +115,7 @@ async def analyze_image(
     request: Request,
     user_id: str = Depends(get_current_user_id),
 ) -> AnalysisResult:
-    """Analyze an uploaded image using Groq Vision and index embeddings in ChromaDB."""
+    """Analyze an uploaded image in target_language using Groq Vision and index ChromaDB."""
     container = get_container(request)
     try:
         validate_identifier(payload.image_id, label="image_id")
@@ -120,6 +125,7 @@ async def analyze_image(
             user_id=user_id,
             image_id=payload.image_id,
             session_id=payload.session_id,
+            target_language=payload.target_language,
         )
         return AnalysisResult(**result)
     except ValueError as exc:
@@ -138,7 +144,7 @@ async def ask_question(
     request: Request,
     user_id: str = Depends(get_current_user_id),
 ) -> AskResponse:
-    """Answer a question about the uploaded image using RAG context, history, and VLM."""
+    """Answer a question about the uploaded image in the session's target language."""
     container = get_container(request)
     try:
         validate_identifier(payload.session_id, label="session_id")
@@ -147,6 +153,7 @@ async def ask_question(
             session_id=payload.session_id,
             raw_question=payload.question,
             include_rag=payload.include_rag,
+            target_language=payload.target_language,
         )
         return AskResponse(**result)
     except ValueError as exc:
@@ -178,6 +185,7 @@ async def get_history(
             SessionSummary(
                 session_id=row["session_id"],
                 user_id=row["user_id"],
+                target_language=row.get("target_language") or "English",
                 created_at=row["created_at"],
                 updated_at=row["updated_at"],
                 image=_build_image_metadata(row),
@@ -213,6 +221,7 @@ async def get_session_detail(
     return SessionDetailResponse(
         session_id=session["session_id"],
         user_id=session["user_id"],
+        target_language=session.get("target_language") or "English",
         created_at=session["created_at"],
         updated_at=session["updated_at"],
         image=_build_image_metadata(image_row) if image_row else None,

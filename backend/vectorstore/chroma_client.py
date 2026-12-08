@@ -33,6 +33,7 @@ class ChromaVectorStore:
         scene: str = "",
         objects: Optional[List[str]] = None,
         extracted_text: str = "",
+        translated_extracted_text: str = "",
         contextual_insights: Optional[List[str]] = None,
     ) -> int:
         """Chunk analysis output, compute Hugging Face embeddings, and store in ChromaDB."""
@@ -48,6 +49,16 @@ class ChromaVectorStore:
                 chunks.append({"kind": "objects", "text": f"Detected Objects: {joined_objects}"})
         if extracted_text.strip():
             chunks.append({"kind": "ocr_text", "text": f"Extracted Visible Text: {extracted_text.strip()}"})
+        if (
+            translated_extracted_text.strip()
+            and translated_extracted_text.strip() != extracted_text.strip()
+        ):
+            chunks.append(
+                {
+                    "kind": "ocr_translated",
+                    "text": f"Translated Extracted Text: {translated_extracted_text.strip()}",
+                }
+            )
         if contextual_insights:
             for idx, insight in enumerate(contextual_insights):
                 if insight.strip():

@@ -22,12 +22,14 @@ class UploadResponse(BaseModel):
     image_url: str
     mime_type: str
     file_size: int
+    target_language: str = "English"
     uploaded_at: str
 
 
 class AnalyzeRequest(BaseModel):
     image_id: str = Field(..., min_length=3, max_length=64)
     session_id: Optional[str] = Field(default=None, min_length=3, max_length=64)
+    target_language: Optional[str] = Field(default=None, max_length=64)
 
 
 class AnalysisResult(BaseModel):
@@ -37,8 +39,10 @@ class AnalysisResult(BaseModel):
     objects: List[str] = Field(default_factory=list)
     scene: str = ""
     extracted_text: str = ""
+    translated_extracted_text: str = ""
     contextual_insights: List[str] = Field(default_factory=list)
     suggested_questions: List[str] = Field(default_factory=list)
+    target_language: str = "English"
     model_used: str
     analyzed_at: str
 
@@ -47,6 +51,7 @@ class AskRequest(BaseModel):
     session_id: str = Field(..., min_length=3, max_length=64)
     question: str = Field(..., min_length=1, max_length=4000)
     include_rag: bool = True
+    target_language: Optional[str] = Field(default=None, max_length=64)
 
 
 class RetrievedContextItem(BaseModel):
@@ -62,6 +67,7 @@ class AskResponse(BaseModel):
     message_id: str
     question: str
     answer: str
+    target_language: str = "English"
     model_used: str
     retrieved_context: List[RetrievedContextItem] = Field(default_factory=list)
     timestamp: str
@@ -78,6 +84,7 @@ class MessageItem(BaseModel):
 class SessionSummary(BaseModel):
     session_id: str
     user_id: str
+    target_language: str = "English"
     created_at: str
     updated_at: str
     image: Optional[ImageMetadata] = None
@@ -95,6 +102,7 @@ class HistoryResponse(BaseModel):
 class SessionDetailResponse(BaseModel):
     session_id: str
     user_id: str
+    target_language: str = "English"
     created_at: str
     updated_at: str
     image: Optional[ImageMetadata] = None

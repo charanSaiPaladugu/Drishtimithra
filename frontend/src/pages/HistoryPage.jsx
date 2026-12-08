@@ -151,15 +151,22 @@ export default function HistoryPage() {
                       <h3 className="font-semibold text-slate-900 dark:text-white truncate">
                         {item.image?.image_name || item.session_id}
                       </h3>
-                      <span
-                        className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium ${
-                          item.has_analysis
-                            ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
-                            : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
-                        }`}
-                      >
-                        {item.has_analysis ? 'Analyzed' : 'Pending'}
-                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {item.target_language && (
+                          <span className="rounded-full bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 px-2 py-0.5 text-[11px] font-medium">
+                            {item.target_language}
+                          </span>
+                        )}
+                        <span
+                          className={`rounded-full px-2 py-0.5 text-[11px] font-medium ${
+                            item.has_analysis
+                              ? 'bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300'
+                              : 'bg-amber-50 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300'
+                          }`}
+                        >
+                          {item.has_analysis ? 'Analyzed' : 'Pending'}
+                        </span>
+                      </div>
                     </div>
 
                     <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-2">

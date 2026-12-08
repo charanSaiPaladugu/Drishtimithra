@@ -9,7 +9,7 @@ from ai.groq_client import GroqVisionClient
 from database.repository import DatabaseRepository
 from utils.config import Settings
 from utils.logger import logger
-from utils.security import sanitize_text_input
+from utils.security import normalize_target_language, sanitize_text_input
 from vectorstore.chroma_client import ChromaVectorStore
 
 
@@ -33,9 +33,13 @@ class RAGPipelineService:
         self.vision_client = vision_client
 
     def analyze_image(
-        self, user_id: str, image_id: str, session_id: Optional[str] = None
+        self,
+        user_id: str,
+        image_id: str,
+        session_id: Optional[str] = None,
+        target_language: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Run Groq vision analysis, persist in SQLite, and index embeddings into ChromaDB."""
+        """Run Groq vision analysis in target_language, persist in SQLite, and index ChromaDB."""
         image = self.repo.get_image(image_id=image_id, user_id=user_id)
         if not image:
             raise ResourceNotFoundError("Image not found or access denied.")
@@ -47,7 +51,18 @@ class RAGPipelineService:
         if not image_path.exists():
             raise ResourceNotFoundError("Stored image file is missing on server.")
 
-        analysis = self.vision_client.analyze_image(image_path=image_path)
+        session = self.repo.get_session(session_id=image["session_id"], user_id=user_id)
+        fallback_lang = (session or {}).get("target_language") or "English"
+        resolved_language = normalize_target_language(
+            target_language if target_language is not None else fallback_lang
+        )
+        self.repo.update_session_target_language(
+            session_id=image["session_id"], target_language=resolved_language
+        )
+
+        analysis = self.vision_client.analyze_image(
+            image_path=image_path, target_language=resolved_language
+        )
         analyzed_at = datetime.now(timezone.utc).isoformat()
         analysis_payload = {
             "image_id": image_id,
@@ -56,8 +71,10 @@ class RAGPipelineService:
             "objects": analysis["objects"],
             "scene": analysis["scene"],
             "extracted_text": analysis["extracted_text"],
+            "translated_extracted_text": analysis["translated_extracted_text"],
             "contextual_insights": analysis["contextual_insights"],
             "suggested_questions": analysis["suggested_questions"],
+            "target_language": resolved_language,
             "model_used": analysis["model_used"],
             "analyzed_at": analyzed_at,
         }
@@ -73,6 +90,7 @@ class RAGPipelineService:
             scene=analysis_payload["scene"],
             objects=analysis_payload["objects"],
             extracted_text=analysis_payload["extracted_text"],
+            translated_extracted_text=analysis_payload["translated_extracted_text"],
             contextual_insights=analysis_payload["contextual_insights"],
         )
         return analysis_payload
@@ -83,8 +101,9 @@ class RAGPipelineService:
         session_id: str,
         raw_question: str,
         include_rag: bool = True,
+        target_language: Optional[str] = None,
     ) -> Dict[str, Any]:
-        """Answer a follow-up question using original image + ChromaDB context + SQLite history."""
+        """Answer a follow-up question in target_language using image + ChromaDB + history."""
         session = self.repo.get_session(session_id=session_id, user_id=user_id)
         if not session:
             raise ResourceNotFoundError("Session not found or access denied.")
@@ -100,6 +119,16 @@ class RAGPipelineService:
         question = sanitize_text_input(raw_question)
         if not question:
             raise ValueError("Question cannot be empty.")
+
+        resolved_language = normalize_target_language(
+            target_language
+            if target_language is not None
+            else (session.get("target_language") or "English")
+        )
+        if resolved_language != session.get("target_language"):
+            self.repo.update_session_target_language(
+                session_id=session_id, target_language=resolved_language
+            )
 
         # Retrieve semantically relevant context from ChromaDB strictly within user_id + session_id
         retrieved_context: List[Dict[str, Any]] = []
@@ -128,6 +157,7 @@ class RAGPipelineService:
             history=prior_messages,
             retrieved_context=retrieved_context,
             analysis_summary=analysis_summary,
+            target_language=resolved_language,
         )
 
         # Persist conversation turns only after successful inference
@@ -157,6 +187,7 @@ class RAGPipelineService:
             "message_id": assistant_msg["message_id"],
             "question": question,
             "answer": ai_result["answer"],
+            "target_language": resolved_language,
             "model_used": ai_result["model_used"],
             "retrieved_context": retrieved_context,
             "timestamp": assistant_msg["timestamp"],

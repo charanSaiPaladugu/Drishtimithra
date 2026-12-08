@@ -53,19 +53,25 @@ class DatabaseRepository:
     # -------------------------------------------------------------------------
     # Sessions
     # -------------------------------------------------------------------------
-    def create_session(self, user_id: str, session_id: Optional[str] = None) -> Dict[str, Any]:
+    def create_session(
+        self,
+        user_id: str,
+        session_id: Optional[str] = None,
+        target_language: str = "English",
+    ) -> Dict[str, Any]:
         """Create a new chat/analysis session owned by user_id."""
         self.ensure_user(user_id)
         sid = session_id or generate_id("sess")
         now = utc_now_iso()
         with self.db.connection() as conn:
             conn.execute(
-                "INSERT INTO Sessions (session_id, user_id, created_at, updated_at) VALUES (?, ?, ?, ?);",
-                (sid, user_id, now, now),
+                "INSERT INTO Sessions (session_id, user_id, target_language, created_at, updated_at) VALUES (?, ?, ?, ?, ?);",
+                (sid, user_id, target_language, now, now),
             )
         return {
             "session_id": sid,
             "user_id": user_id,
+            "target_language": target_language,
             "created_at": now,
             "updated_at": now,
         }
@@ -75,15 +81,23 @@ class DatabaseRepository:
         with self.db.connection() as conn:
             if user_id:
                 row = conn.execute(
-                    "SELECT session_id, user_id, created_at, updated_at FROM Sessions WHERE session_id = ? AND user_id = ?;",
+                    "SELECT session_id, user_id, target_language, created_at, updated_at FROM Sessions WHERE session_id = ? AND user_id = ?;",
                     (session_id, user_id),
                 ).fetchone()
             else:
                 row = conn.execute(
-                    "SELECT session_id, user_id, created_at, updated_at FROM Sessions WHERE session_id = ?;",
+                    "SELECT session_id, user_id, target_language, created_at, updated_at FROM Sessions WHERE session_id = ?;",
                     (session_id,),
                 ).fetchone()
             return dict(row) if row else None
+
+    def update_session_target_language(self, session_id: str, target_language: str) -> None:
+        """Persist the active target output language on a session."""
+        with self.db.connection() as conn:
+            conn.execute(
+                "UPDATE Sessions SET target_language = ?, updated_at = ? WHERE session_id = ?;",
+                (target_language, utc_now_iso(), session_id),
+            )
 
     def touch_session(self, session_id: str) -> None:
         """Update session updated_at timestamp."""
@@ -98,7 +112,7 @@ class DatabaseRepository:
         with self.db.connection() as conn:
             rows = conn.execute(
                 """
-                SELECT s.session_id, s.user_id, s.created_at, s.updated_at,
+                SELECT s.session_id, s.user_id, s.target_language, s.created_at, s.updated_at,
                        i.image_id, i.image_name, i.image_path, i.mime_type, i.file_size,
                        i.analysis_json, i.uploaded_at,
                        (SELECT COUNT(*) FROM Messages m WHERE m.session_id = s.session_id) AS message_count,

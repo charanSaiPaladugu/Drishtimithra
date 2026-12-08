@@ -32,7 +32,7 @@ class Settings(BaseSettings):
     groq_vision_model: str = "qwen/qwen3.8-27b"
     groq_text_model: str = "openai/gpt-oss-20b"
     groq_temperature: float = 0.3
-    groq_max_tokens: int = 1536
+    groq_max_tokens: int = 2048
     groq_timeout_seconds: float = 45.0
 
     # Hugging Face embedding model configuration
