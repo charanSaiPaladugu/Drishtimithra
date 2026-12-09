@@ -969,6 +969,27 @@ export default function WorkspacePage() {
     await handleCopyTranscript();
   };
 
+  const multiSessions = useMemo(() => {
+    if (isSharedPreview || batchDismissed || !session?.session_id) return [];
+    let list = Array.isArray(location.state?.multiSessions)
+      ? location.state.multiSessions
+      : null;
+    if (!list) {
+      try {
+        const raw = sessionStorage.getItem(MULTI_BATCH_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed?.userId === userId && Array.isArray(parsed?.sessions)) {
+          list = parsed.sessions;
+        }
+      } catch {
+        list = null;
+      }
+    }
+    if (!list || list.length <= 1) return [];
+    const belongs = list.some((item) => item.session_id === session.session_id);
+    return belongs ? list : [];
+  }, [isSharedPreview, batchDismissed, location.state, session?.session_id, userId]);
+
   if (loadingSession) {
     return (
       <div className="flex min-h-[55vh] items-center justify-center">
@@ -1002,27 +1023,6 @@ export default function WorkspacePage() {
 
   const imageUrl = resolveImageUrl(session.image?.image_url, userId);
   const analysis = displayedAnalysis;
-
-  const multiSessions = useMemo(() => {
-    if (isSharedPreview || batchDismissed || !session?.session_id) return [];
-    let list = Array.isArray(location.state?.multiSessions)
-      ? location.state.multiSessions
-      : null;
-    if (!list) {
-      try {
-        const raw = sessionStorage.getItem(MULTI_BATCH_STORAGE_KEY);
-        const parsed = raw ? JSON.parse(raw) : null;
-        if (parsed?.userId === userId && Array.isArray(parsed?.sessions)) {
-          list = parsed.sessions;
-        }
-      } catch {
-        list = null;
-      }
-    }
-    if (!list || list.length <= 1) return [];
-    const belongs = list.some((item) => item.session_id === session.session_id);
-    return belongs ? list : [];
-  }, [isSharedPreview, batchDismissed, location.state, session?.session_id, userId]);
 
   const handleSelectBatchImage = (targetSessionId) => {
     if (!targetSessionId || targetSessionId === session.session_id) return;
