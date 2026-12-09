@@ -639,3 +639,60 @@ def test_14_translate_endpoint_multilingual_batch(tmp_path):
     assert len(data["translations"]) == 2
     assert data["model_used"] == settings.groq_text_model
     assert sdk.calls[-1]["model"] == settings.groq_text_model
+
+
+def test_15_deployment_cors_volume_fallback_and_unique_routes(tmp_path):
+    settings = Settings(
+        groq_api_key="test_key",
+        cors_origins="https://my-app.vercel.app/, http://localhost:5173/ ",
+        cors_origin_regex=r"^https://.*\.vercel\.app$",
+        sqlite_db_path=str(tmp_path / "dep.db"),
+        chroma_persist_dir=str(tmp_path / "chroma_dep"),
+        upload_dir=str(tmp_path / "uploads_dep"),
+    )
+    assert settings.cors_origins_list == [
+        "https://my-app.vercel.app",
+        "http://localhost:5173",
+    ]
+    assert settings.normalized_cors_origin_regex == r"^https://.*\.vercel\.app$"
+
+    container = build_container(
+        settings=settings,
+        embedding_service=DeterministicTestEmbedder(),
+        vision_client=GroqVisionClient(settings=settings, client=FakeGroqClient()),
+    )
+    client = TestClient(create_app(container=container))
+
+    # CORS preflight / origin check for both exact trimmed origin and Vercel preview regex
+    res = client.get("/api/health", headers={"Origin": "https://preview-123.vercel.app"})
+    assert res.status_code == 200
+    assert res.headers.get("access-control-allow-origin") == "https://preview-123.vercel.app"
+
+    # Upload an image then simulate a relocated Railway volume mount path
+    up = client.post(
+        "/api/upload", files={"file": ("vol.png", make_image_bytes(), "image/png")}
+    ).json()
+    saved = list(settings.resolved_upload_dir.glob(f"{up['image_id']}.*"))[0]
+    with container.db_manager.connection() as conn:
+        conn.execute(
+            "UPDATE Images SET image_path = ? WHERE image_id = ?;",
+            (f"/old/volume/path/{saved.name}", up["image_id"]),
+        )
+    img_res = client.get(f"/api/images/{up['image_id']}")
+    assert img_res.status_code == 200
+    assert len(img_res.content) > 0
+
+    # Ensure no duplicate route registrations on /api/translate or /api/transcribe
+    from routes.api import router as api_router
+
+    translate_routes = [
+        r for r in api_router.routes if getattr(r, "path", None) == "/api/translate"
+    ]
+    transcribe_routes = [
+        r for r in api_router.routes if getattr(r, "path", None) == "/api/transcribe"
+    ]
+    assert len(translate_routes) == 1
+    assert len(transcribe_routes) == 1
+    openapi = client.get("/openapi.json").json()
+    assert "/api/translate" in openapi["paths"]
+    assert "/api/transcribe" in openapi["paths"]

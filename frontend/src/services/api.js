@@ -9,6 +9,16 @@ async function parseResponse(response) {
     payload = await response.json().catch(() => null);
   } else {
     const text = await response.text().catch(() => '');
+    const trimmed = text.trim().toLowerCase();
+    if (
+      contentType.includes('text/html') ||
+      trimmed.startsWith('<!doctype') ||
+      trimmed.startsWith('<html')
+    ) {
+      throw new Error(
+        'API returned HTML instead of JSON. Ensure VITE_API_BASE_URL points to your FastAPI backend.'
+      );
+    }
     payload = text ? { detail: text } : null;
   }
 

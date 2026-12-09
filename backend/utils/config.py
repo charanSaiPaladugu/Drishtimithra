@@ -2,7 +2,7 @@
 
 from functools import lru_cache
 from pathlib import Path
-from typing import List
+from typing import List, Optional
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -40,6 +40,7 @@ class Settings(BaseSettings):
 
     # CORS configuration
     cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+    cors_origin_regex: Optional[str] = None
 
     # Persistence directories & files
     sqlite_db_path: str = "./data/app.db"
@@ -56,8 +57,18 @@ class Settings(BaseSettings):
 
     @property
     def cors_origins_list(self) -> List[str]:
-        """Parse comma-separated CORS origins into a clean list."""
-        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+        """Parse comma-separated CORS origins and strip trailing slashes for browser exact matching."""
+        return [
+            origin.strip().rstrip("/")
+            for origin in self.cors_origins.split(",")
+            if origin.strip().rstrip("/")
+        ]
+
+    @property
+    def normalized_cors_origin_regex(self) -> Optional[str]:
+        """Return trimmed optional CORS origin regex or None."""
+        raw = (self.cors_origin_regex or "").strip()
+        return raw or None
 
     @property
     def allowed_extensions_set(self) -> set[str]:
@@ -75,6 +86,16 @@ class Settings(BaseSettings):
         if not path.is_absolute():
             path = (BASE_DIR / path).resolve()
         return path
+
+    def resolve_stored_image_path(self, raw_path: str) -> Path:
+        """Resolve an uploaded image path, falling back to resolved_upload_dir if volume mount moved."""
+        candidate = Path(raw_path)
+        if candidate.exists():
+            return candidate
+        fallback = (self.resolved_upload_dir / candidate.name).resolve()
+        if fallback.exists():
+            return fallback
+        return candidate
 
     @property
     def resolved_db_path(self) -> Path:

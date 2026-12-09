@@ -1,7 +1,6 @@
 """REST API routes for image upload, analysis, visual Q&A, history, and health."""
 
 import json
-from pathlib import Path
 from typing import Optional
 
 from fastapi import APIRouter, Depends, File, Header, HTTPException, Query, Request, UploadFile, status
@@ -208,51 +207,6 @@ async def ask_question(
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
 
 
-@router.post("/translate", response_model=TranslateResponse)
-async def translate_texts(
-    payload: TranslateRequest,
-    request: Request,
-    _user_id: str = Depends(get_current_user_id),
-) -> TranslateResponse:
-    """Translate workspace analysis, chat messages, and labels into the selected language."""
-    container = get_container(request)
-    try:
-        result = container.vision_client.translate_texts(
-            texts=payload.texts,
-            target_language=payload.target_language,
-        )
-        return TranslateResponse(**result)
-    except GroqConfigurationError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-    except GroqServiceError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-
-
-@router.post("/transcribe")
-async def transcribe_voice(
-    request: Request,
-    file: UploadFile = File(...),
-    language: Optional[str] = Query(default=None),
-    _user_id: str = Depends(get_current_user_id),
-):
-    """Transcribe browser-recorded speech audio via Groq Whisper."""
-    container = get_container(request)
-    audio_bytes = await file.read()
-    if not audio_bytes:
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Empty audio recording.")
-    try:
-        text = container.vision_client.transcribe_audio(
-            audio_bytes=audio_bytes,
-            filename=file.filename or "voice.webm",
-            language=language,
-        )
-        return {"text": text, "model_used": "whisper-large-v3-turbo"}
-    except GroqConfigurationError as exc:
-        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc)) from exc
-    except GroqServiceError as exc:
-        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=str(exc)) from exc
-
-
 @router.get("/history", response_model=HistoryResponse)
 async def get_history(
     request: Request,
@@ -361,7 +315,7 @@ async def serve_uploaded_image(
     if not image_row:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image not found.")
 
-    path = Path(image_row["image_path"])
+    path = container.settings.resolve_stored_image_path(image_row["image_path"])
     if not path.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Image file missing.")
 

@@ -2,7 +2,6 @@
 
 import json
 from datetime import datetime, timezone
-from pathlib import Path
 from threading import Thread
 from typing import Any, Dict, List, Optional
 
@@ -48,7 +47,7 @@ class RAGPipelineService:
         if session_id and image["session_id"] != session_id:
             raise ResourceNotFoundError("Image does not belong to the specified session.")
 
-        image_path = Path(image["image_path"])
+        image_path = self.settings.resolve_stored_image_path(image["image_path"])
         if not image_path.exists():
             raise ResourceNotFoundError("Stored image file is missing on server.")
 
@@ -117,7 +116,7 @@ class RAGPipelineService:
         if not image:
             raise ResourceNotFoundError("No uploaded image found for this session.")
 
-        image_path = Path(image["image_path"])
+        image_path = self.settings.resolve_stored_image_path(image["image_path"])
         if not image_path.exists():
             raise ResourceNotFoundError("Stored image file is missing on server.")
 
@@ -205,7 +204,7 @@ class RAGPipelineService:
         deleted = self.repo.delete_session(session_id=session_id, user_id=user_id)
 
         if deleted and image and image.get("image_path"):
-            img_path = Path(image["image_path"])
+            img_path = self.settings.resolve_stored_image_path(image["image_path"])
             try:
                 if img_path.exists():
                     img_path.unlink()
