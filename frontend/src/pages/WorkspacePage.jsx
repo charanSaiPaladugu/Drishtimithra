@@ -11,6 +11,7 @@ import {
   FileText,
   Globe,
   Headphones,
+  Images,
   Layers,
   Link2,
   Maximize2,
@@ -39,6 +40,7 @@ import {
 import { useWorkspace } from '../hooks/useWorkspace';
 import { LoadingSpinner } from '../components/LoadingSpinner';
 import { Tilt3D } from '../components/Tilt3D';
+import { MULTI_BATCH_STORAGE_KEY } from './UploadPage';
 
 const RESPONSE_LANGUAGES = [
   { label: 'Auto', langTag: 'en-IN' },
@@ -201,6 +203,7 @@ export default function WorkspacePage() {
   const [shareCopied, setShareCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [isSharedPreview, setIsSharedPreview] = useState(false);
+  const [batchDismissed, setBatchDismissed] = useState(false);
   const [ragByMessageId, setRagByMessageId] = useState({});
 
   const chatEndRef = useRef(null);
@@ -1000,6 +1003,35 @@ export default function WorkspacePage() {
   const imageUrl = resolveImageUrl(session.image?.image_url, userId);
   const analysis = displayedAnalysis;
 
+  const multiSessions = useMemo(() => {
+    if (isSharedPreview || batchDismissed || !session?.session_id) return [];
+    let list = Array.isArray(location.state?.multiSessions)
+      ? location.state.multiSessions
+      : null;
+    if (!list) {
+      try {
+        const raw = sessionStorage.getItem(MULTI_BATCH_STORAGE_KEY);
+        const parsed = raw ? JSON.parse(raw) : null;
+        if (parsed?.userId === userId && Array.isArray(parsed?.sessions)) {
+          list = parsed.sessions;
+        }
+      } catch {
+        list = null;
+      }
+    }
+    if (!list || list.length <= 1) return [];
+    const belongs = list.some((item) => item.session_id === session.session_id);
+    return belongs ? list : [];
+  }, [isSharedPreview, batchDismissed, location.state, session?.session_id, userId]);
+
+  const handleSelectBatchImage = (targetSessionId) => {
+    if (!targetSessionId || targetSessionId === session.session_id) return;
+    stopSpeaking();
+    navigate(`/workspace/${targetSessionId}`, {
+      state: { multiSessions },
+    });
+  };
+
   return (
     <>
       {imageUrl && (
@@ -1091,6 +1123,71 @@ export default function WorkspacePage() {
             >
               <X className="h-4 w-4" />
             </button>
+          </div>
+        )}
+
+        {/* Separate Multi-Image Switcher Bar (when multiple images were uploaded together) */}
+        {multiSessions.length > 1 && (
+          <div className="rounded-2xl border border-stone-200/90 dark:border-stone-800 bg-[#fdfaf5]/88 dark:bg-stone-900/85 backdrop-blur-md p-3.5 shadow-xs space-y-2.5">
+            <div className="flex items-center justify-between gap-2 px-1">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-stone-700 dark:text-stone-200">
+                <Images className="h-4 w-4 text-indigo-500" />
+                <span>Separate Uploaded Images ({multiSessions.length})</span>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setBatchDismissed(true);
+                  sessionStorage.removeItem(MULTI_BATCH_STORAGE_KEY);
+                }}
+                className="text-xs text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                title="Hide image switcher bar"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+              {multiSessions.map((item, idx) => {
+                const isActive = item.session_id === session.session_id;
+                const thumbUrl = resolveImageUrl(`/api/images/${item.image_id}`, userId);
+                return (
+                  <button
+                    key={item.session_id}
+                    type="button"
+                    onClick={() => handleSelectBatchImage(item.session_id)}
+                    className={`btn-3d flex items-center gap-3 rounded-xl border p-2 text-left transition-all cursor-pointer ${
+                      isActive
+                        ? 'border-indigo-500 bg-gradient-to-r from-indigo-50/90 via-amber-50/70 to-teal-50/70 dark:from-indigo-950/60 dark:to-stone-800 ring-2 ring-indigo-500/20'
+                        : 'border-stone-200/90 dark:border-stone-800 bg-white/80 dark:bg-stone-950/60 hover:border-amber-400 dark:hover:border-amber-500/60'
+                    }`}
+                  >
+                    <div className="h-11 w-11 rounded-lg bg-slate-100 dark:bg-slate-900 overflow-hidden shrink-0 border border-stone-200/70 dark:border-stone-700">
+                      <img
+                        src={thumbUrl}
+                        alt={`Image ${item.index || idx + 1}`}
+                        className="h-full w-full object-cover"
+                      />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5">
+                        <span className="inline-block rounded-md bg-gradient-to-r from-amber-100 to-rose-100 dark:from-amber-500/25 dark:to-indigo-500/25 px-1.5 py-0.5 text-[10px] font-bold text-stone-800 dark:text-amber-200">
+                          Image {item.index || idx + 1}
+                        </span>
+                        {isActive && (
+                          <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-300">
+                            • Active
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-xs font-medium text-slate-800 dark:text-slate-100 truncate mt-0.5">
+                        {item.image_name}
+                      </p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
 
